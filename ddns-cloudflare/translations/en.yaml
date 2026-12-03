@@ -1,49 +1,65 @@
 ---
 configuration:
-  lets_encrypt:
-    name: Let's Encrypt
-    description: Let's Encrypt configuration
-  accept_terms:
-    name: Accept Terms
-    description: Accept the Let's Encrypt Terms and Conditions
-  certfile:
-    name: Certificate File
-    description: Name of the certificate file
-  keyfile:
-    name: Key File
-    description: Name of the key file
-  renewal_period:
-    name: Renewal Period
-    description: Renew after x seconds (default for Let's Encrypt is 60 days)
-  dns_delay:
-    name: Seconds to wait between deploying the DNS challenge record and requesting a certificate
-  email:
-    name: Cloudflare Email
-    description: Email address used on your Cloudflare account
-  secret:
-    name: Cloudflare API Key
-    description: Corresponding Cloudflare API Key
-  domain:
-    name: Domain
-    description: Domain name registered on Cloudflare account
-  hostname:
-    name: Hostname
-    description: Hostname used for accessing Home Assistant instance
-  comment:
-    name: Comment
-    description: Cloudflare DNS Comment (used only for information)
+  api_token:
+    name: Cloudflare API token
+    description: >-
+      API token with the Zone > DNS > Edit and Zone > Zone > Read permissions
+      on the zones of your domains. A Global API Key doesn't work
+  domains:
+    name: Domains
+    description: >-
+      Fully qualified domain names to keep up to date, for example
+      home.example.com. Missing records are created
+  ipv4_provider:
+    name: IPv4 provider
+    description: >-
+      How the public IPv4 address is found: cloudflare.trace (default),
+      cloudflare.doh, ipify, url:<URL>, literal:<address>, or none to not
+      manage A records
+  ipv6_provider:
+    name: IPv6 provider
+    description: >-
+      How the public IPv6 address is found, with the same choices as IPv4.
+      Default none, so no AAAA records are managed
+  update_interval:
+    name: Update interval
+    description: Seconds between IP address checks, from 30 to 86400
   ttl:
     name: TTL
-    description: DNS TTL (1 = Automatic)
+    description: >-
+      DNS record TTL in seconds, from 30 to 86400. Below 30 means automatic
+      (default 1)
   proxied:
     name: Proxied
-    description: Using the Cloudflare Proxy
-  scan_interval:
-    name: Scan Interval
-    description: How often to check if the DNS record needs updating or the Let's Encrypt certificate needs renewing
-  ipv4:
-    name: IPv4 Address
-    description: The DNS will be updated to this IPv4 Address
-  ipv6:
-    name: IPv6 Address
-    description: The DNS will be updated to this IPv6 Address
+    description: >-
+      Whether the records go through the Cloudflare proxy: false (default),
+      true, or an expression such as is(home.example.com) or
+      sub(example.com)
+  record_comment:
+    name: Record comment
+    description: Comment set on the DNS records this app manages
+  managed_records_comment_regex:
+    name: Managed records comment regex
+    description: >-
+      Only manage records whose comment matches this regular expression. Leave
+      empty to manage every A and AAAA record of the domains
+  delete_on_stop:
+    name: Delete records on stop
+    description: Delete the managed DNS records when the app stops
+  detection_timeout:
+    name: Detection timeout
+    description: Seconds to wait for the IP address detection (default 5)
+  update_timeout:
+    name: Cloudflare API timeout
+    description: Seconds to wait for each Cloudflare API request (default 30)
+  notifications:
+    name: Notifications
+    description: >-
+      Shoutrrr URLs to notify when a record changes or an update fails, for
+      example discord://token@webhook-id
+  healthchecks:
+    name: Healthchecks.io ping URL
+    description: Healthchecks.io URL pinged after each update
+  uptimekuma:
+    name: Uptime Kuma push URL
+    description: Uptime Kuma push URL called after each update

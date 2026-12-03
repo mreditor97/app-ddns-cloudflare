@@ -1,6 +1,6 @@
 # Home Assistant App: Cloudflare Dynamic DNS Updater
 
-Automatically update your Cloudflare DNS IP address with integrated HTTPS support via Let's Encrypt.
+Automatically keep your Cloudflare DNS records pointed at your home IP address.
 
 [![Release][release-shield]][release]
 ![Supports aarch64 Architecture][aarch64-shield]
@@ -8,12 +8,13 @@ Automatically update your Cloudflare DNS IP address with integrated HTTPS suppor
 
 ## About
 
-This app updates your DNS records that are hosted on [Cloudflare][cloudflare] to an IP address of your choice.
-It includes the support for creating and renewing your Let's Encrypt certificate automatically.
+This app updates DNS records hosted on [Cloudflare][cloudflare] with the public IP address of your home network,
+creating them when they don't exist yet. It runs [cloudflare-ddns][cloudflare-ddns] by Timothy Miller as its engine,
+so all credit for the DNS updating goes to that project.
 
-**You must have a account with Cloudflare and must have a Cloudflare API key before being able to use this app.**
+**You need a Cloudflare account and a Cloudflare API token before you can use this app.**
 
-_This is a modified version of [mrmichaelrb's][mrmichaelrb] GoDaddy Dynamic DNS Updater - so all credit goes to him! Thanks!_
+For HTTPS certificates, use the official Let's Encrypt app with its Cloudflare DNS challenge.
 
 [release-shield]: https://img.shields.io/github/v/release/mreditor97/app-ddns-cloudflare?color=blue&include_prereleases
 [release]: https://github.com/mreditor97/app-ddns-cloudflare/releases
@@ -21,4 +22,4 @@ _This is a modified version of [mrmichaelrb's][mrmichaelrb] GoDaddy Dynamic DNS 
 [amd64-shield]: https://img.shields.io/badge/amd64-yes-green.svg
 [issue]: https://github.com/mreditor97/app-ddns-cloudflare/issues
 [cloudflare]: https://www.cloudflare.com
-[mrmichaelrb]: https://github.com/mrmichaelrb/hassio-addons
+[cloudflare-ddns]: https://github.com/timothymiller/cloudflare-ddns

@@ -1,6 +1,6 @@
 ---
 name: Cloudflare Dynamic DNS Updater
-description: Cloudflare Dynamic DNS updating service with Let's Encrypt support
+description: Keep your Cloudflare DNS records pointed at your home IP address
 version: dev
 slug: ddns-cloudflare
 url: https://github.com/mreditor97/app-ddns-cloudflare
@@ -9,37 +9,33 @@ arch:
   - aarch64
   - amd64
 init: false
-map:
-  - ssl:rw
 options:
-  domain: my-cloudflare-domain.com
-  hostname: my-hostname
-  email: Cloudflare Email
-  secret: Cloudflare API Key
-  comment: Updated by HA Addon Cloudflare DDNS
+  api_token: null
+  domains:
+    - null
+  ipv4_provider: cloudflare.trace
+  ipv6_provider: none
+  update_interval: 300
   ttl: 1
-  proxied: false
-  scan_interval: 300
-  lets_encrypt:
-    accept_terms: false
-    certfile: fullchain.pem
-    keyfile: privkey.pem
-    renewal_period: 5184000
-    dns_delay: 30
+  proxied: 'false'
+  record_comment: Managed by the Home Assistant Cloudflare DDNS app
+  delete_on_stop: false
+  notifications: []
 schema:
-  domain: str
-  hostname: str
-  email: str
-  secret: str
-  comment: str
-  ttl: int
-  proxied: bool
-  scan_interval: int
-  lets_encrypt:
-    accept_terms: bool
-    certfile: str
-    keyfile: str
-    renewal_period: int
-    dns_delay: int
-  ipv4: str?
-  ipv6: str?
+  api_token: password
+  domains:
+    - match(^\S+\.\S+$)
+  ipv4_provider: match(^(none|ipify|cloudflare\.doh|cloudflare\.trace(:https://\S+)?|url:https?://\S+|literal:\S+)$)
+  ipv6_provider: match(^(none|ipify|cloudflare\.doh|cloudflare\.trace(:https://\S+)?|url:https?://\S+|literal:\S+)$)
+  update_interval: int(30,86400)
+  ttl: int(1,86400)
+  proxied: match(^\S.*$)
+  record_comment: str?
+  managed_records_comment_regex: str?
+  delete_on_stop: bool
+  detection_timeout: int(1,300)?
+  update_timeout: int(1,300)?
+  notifications:
+    - str
+  healthchecks: url?
+  uptimekuma: url?

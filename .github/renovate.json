@@ -5,46 +5,19 @@
   "labels": ["dependencies", "no-stale"],
   "commitMessagePrefix": "⬆️",
   "commitMessageTopic": "{{depName}}",
-  "regexManagers": [
+  "customManagers": [
     {
-      "fileMatch": ["/Dockerfile$", "/build.yaml$"],
+      "customType": "regex",
+      "managerFilePatterns": ["//Dockerfile$/", "//build.yaml$/"],
       "matchStringsStrategy": "any",
       "matchStrings": [
         "ARG BUILD_FROM=(?<depName>.*?):(?<currentValue>.*?)\\s+",
         "(aarch64|amd64):\\s[\"']?(?<depName>.*?):(?<currentValue>.*?)[\"']?\\s"
       ],
       "datasourceTemplate": "docker"
-    },
-    {
-      "fileMatch": ["/Dockerfile$"],
-      "matchStrings": [
-        "ARG DEHYDRATED_VERSION=[\"']?(?<currentValue>.+?)[\"']?\\s+"
-      ],
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "dehydrated-io/dehydrated",
-      "versioningTemplate": "loose"
-    },
-    {
-      "fileMatch": ["/Dockerfile$"],
-      "matchStringsStrategy": "any",
-      "matchStrings": [
-        "\\s\\s(?<package>[a-z0-9][a-z0-9-_]+)=(?<currentValue>[a-z0-9-_.]+)\\s+"
-      ],
-      "versioningTemplate": "loose",
-      "datasourceTemplate": "repology",
-      "depNameTemplate": "alpine_3_17/{{package}}"
     }
   ],
   "packageRules": [
-    {
-      "matchDatasources": ["github-releases"],
-      "matchDepNames": ["dehydrated-io/dehydrated"],
-      "automerge": true
-    },
-    {
-      "matchDatasources": ["repology"],
-      "automerge": true
-    },
     {
       "groupName": "App base image",
       "matchDatasources": ["docker"]
@@ -56,10 +29,12 @@
       "automerge": true
     },
     {
-      "groupName": "Docker",
-      "matchDatasources": ["repology"],
-      "matchPackagePatterns": ["^alpine_.*/docker.*$"],
-      "automerge": true
+      "description": "The cloudflare-ddns engine, copied from its upstream image. Its changes reach users, so it is reviewed rather than automerged",
+      "groupName": "cloudflare-ddns",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/timothymiller/cloudflare-ddns"],
+      "automerge": false,
+      "addLabels": ["cloudflare-ddns"]
     }
   ]
 }
