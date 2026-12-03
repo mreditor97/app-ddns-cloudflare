@@ -1,175 +1,78 @@
 #!/command/with-contenv bashio
 # ==============================================================================
 # Home Assistant App: Cloudflare Dynamic DNS Updater
-# Runs the Cloudflare Dynamic DNS Updater service
+# Runs cloudflare-ddns (https://github.com/timothymiller/cloudflare-ddns)
 # ==============================================================================
-
-# Derived in part from:
-# https://github.com/home-assistant/addons/blob/master/duckdns/data/run.sh
-
-# Updated from mrmichaelrb:
-# https://github.com/mrmichaelrb/hassio-addons
+declare -r OPTIONS=/data/options.json
 
 bashio::log.info "Starting the Cloudflare Dynamic DNS Updater..."
 
-CERT_DIR=/data/letsencrypt
-WORK_DIR=/data/workdir
+# cloudflare-ddns is configured through environment variables. Only options
+# that are set are exported, so cloudflare-ddns applies its own default for
+# the rest
+export CLOUDFLARE_API_TOKEN
+CLOUDFLARE_API_TOKEN="$(bashio::config 'api_token')"
 
-# Cloudflare
-CLOUDFLARE_EMAIL="$(bashio::config 'email')"
-CLOUDFLARE_SECRET="$(bashio::config 'secret')"
-CLOUDFLARE_DOMAIN="$(bashio::config 'domain')"
-CLOUDFLARE_HOSTNAME="$(bashio::config 'hostname')"
-CLOUDFLARE_COMMENT="$(bashio::config 'comment')"
-CLOUDFLARE_TTL="$(bashio::config 'ttl')"
-CLOUDFLARE_PROXIED="$(bashio::config 'proxied')"
+export IP4_PROVIDER IP6_PROVIDER
+IP4_PROVIDER="$(bashio::config 'ipv4_provider')"
+IP6_PROVIDER="$(bashio::config 'ipv6_provider')"
 
-printf '%s' "${CLOUDFLARE_EMAIL}" > /var/run/s6/container_environment/CLOUDFLARE_EMAIL
-printf '%s' "${CLOUDFLARE_SECRET}" > /var/run/s6/container_environment/CLOUDFLARE_SECRET
-printf '%s' "${CLOUDFLARE_DOMAIN}" > /var/run/s6/container_environment/CLOUDFLARE_DOMAIN
-printf '%s' "${CLOUDFLARE_HOSTNAME}" > /var/run/s6/container_environment/CLOUDFLARE_HOSTNAME
-printf '%s' "${CLOUDFLARE_COMMENT}" > /var/run/s6/container_environment/CLOUDFLARE_COMMENT
-printf '%s' "${CLOUDFLARE_TTL}" > /var/run/s6/container_environment/CLOUDFLARE_TTL
-printf '%s' "${CLOUDFLARE_PROXIED}" > /var/run/s6/container_environment/CLOUDFLARE_PROXIED
-
-# Fully Qualified Domain Name
-FQDN="${CLOUDFLARE_HOSTNAME}.${CLOUDFLARE_DOMAIN}"
-
-printf '%s' "${FQDN}" > /var/run/s6/container_environment/FQDN
-
-# Let's Encrypt
-LE_ACCEPT_TERMS="$(bashio::config 'lets_encrypt.accept_terms')"
-LE_CERTFILE="$(bashio::config 'lets_encrypt.certfile')"
-LE_KEYFILE="$(bashio::config 'lets_encrypt.keyfile')"
-LE_DNS_DELAY="$(bashio::config 'lets_encrypt.dns_delay')"
-LE_RENEWAL_PERIOD="$(bashio::config 'lets_encrypt.renewal_period')"
-LE_UPDATE_FILE="${WORK_DIR}/${FQDN}.update"
-
-printf '%s' "${LE_CERTFILE}" > /var/run/s6/container_environment/LE_CERTFILE
-printf '%s' "${LE_KEYFILE}" > /var/run/s6/container_environment/LE_KEYFILE
-printf '%s' "${LE_DNS_DELAY}" > /var/run/s6/container_environment/LE_DNS_DELAY
-
-if bashio::config.has_value 'ipv4'
-then
-    CONFIG_IPV4="$(bashio::config 'ipv4')"
+# Each domain gets an A record when IPv4 is on and an AAAA record when IPv6 is
+# on. Records that don't exist yet are created. A family that is off is left
+# out of the domain list, so cloudflare-ddns doesn't warn about it every update
+domains="$(jq -r '.domains | join(",")' "${OPTIONS}")"
+if [[ "${IP4_PROVIDER}" = "none" ]] && [[ "${IP6_PROVIDER}" = "none" ]]; then
+    bashio::exit.nok "Both ipv4_provider and ipv6_provider are none, so there is nothing to update"
+elif [[ "${IP6_PROVIDER}" = "none" ]]; then
+    export IP4_DOMAINS="${domains}"
+elif [[ "${IP4_PROVIDER}" = "none" ]]; then
+    export IP6_DOMAINS="${domains}"
 else
-    CONFIG_IPV4='https://api.ipify.org/'
+    export DOMAINS="${domains}"
 fi
 
-if bashio::config.has_value 'ipv6'
-then
-    CONFIG_IPV6="$(bashio::config 'ipv6')"
-else
-    CONFIG_IPV6='https://api6.ipify.org/'
+export UPDATE_CRON
+UPDATE_CRON="@every $(bashio::config 'update_interval')s"
+
+export TTL PROXIED DELETE_ON_STOP
+TTL="$(bashio::config 'ttl')"
+PROXIED="$(bashio::config 'proxied')"
+DELETE_ON_STOP="$(bashio::config 'delete_on_stop')"
+
+if bashio::config.has_value 'record_comment'; then
+    export RECORD_COMMENT
+    RECORD_COMMENT="$(bashio::config 'record_comment')"
 fi
 
-WAIT_TIME="$(bashio::config 'scan_interval')"
-
-# Function that performs a renewal
-function le_renew() {
-    bashio::log.info "Renewing certificate for domain: ${FQDN}"
-
-    EXIT_CODE=0
-    dehydrated --cron --hook /usr/bin/ddns-cloudflare-update-hook --challenge dns-01 --domain "${FQDN}" \
-        --out "${CERT_DIR}" --config "${WORK_DIR}/config" \
-        --force \
-        --ca "letsencrypt-test" \
-        --accept-terms \
-        || EXIT_CODE=${?}
-
-    if [ $EXIT_CODE -eq 0 ]
-    then
-        rm -f "${WORK_DIR}/*.update"
-        touch "${LE_UPDATE_FILE}"
-        LE_UPDATE=$(date +%s -r "${LE_UPDATE_FILE}")
-        bashio::log.info "Renewal successful for domain: ${FQDN}"
-    else
-        bashio::log.warning "Renewal failed for domain: ${FQDN}"
-    fi
-}
-
-# Display Let's Encrypt warning message since the Terms have not been accepted
-if [ "${LE_ACCEPT_TERMS}" = 'false' ]
-then
-    bashio::log.warning "Let's Encrypt Terms and Conditions have not been accepted. Not enabling Let's Encrypt."
-    bashio::log.warning "Now using Cloudflare Dynamic DNS updating without Let's Encrypt."
+if bashio::config.has_value 'managed_records_comment_regex'; then
+    export MANAGED_RECORDS_COMMENT_REGEX
+    MANAGED_RECORDS_COMMENT_REGEX="$(bashio::config 'managed_records_comment_regex')"
 fi
 
-# Register/generate certificate if terms accepted
-if [ "${LE_ACCEPT_TERMS}" = 'true' ]
-then
-    # Init folder structs
-    mkdir -p "${CERT_DIR}"
-    mkdir -p "${WORK_DIR}"
-
-    # Clean up possible stale lock file
-    if [ -e "${WORK_DIR}/lock" ]
-    then
-        rm -f "${WORK_DIR}/lock"
-        bashio::log.warning "Resetting dehydrated lock file"
-    fi
-
-    # Generate new certs
-    if [ ! -d "${CERT_DIR}/live" ]
-    then
-        # Create empty dehydrated config file so that this dir will be used for storage
-        touch "${WORK_DIR}/config"
-        dehydrated --register --accept-terms --config "${WORK_DIR}/config"
-    fi
-
-    if [ -e "${LE_UPDATE_FILE}" ]; then
-        LE_UPDATE=$(date +%s -r "${LE_UPDATE_FILE}")
-    else
-        LE_UPDATE=0
-    fi
+if bashio::config.has_value 'detection_timeout'; then
+    export DETECTION_TIMEOUT
+    DETECTION_TIMEOUT="$(bashio::config 'detection_timeout')s"
 fi
 
-LAST_IPV4=
-LAST_IPV6=
+if bashio::config.has_value 'update_timeout'; then
+    export UPDATE_TIMEOUT
+    UPDATE_TIMEOUT="$(bashio::config 'update_timeout')s"
+fi
 
-# Update and wait
-while true
-do
-    [[ ${CONFIG_IPV4} != *:/* ]] && IPV4=${CONFIG_IPV4} || IPV4=$(curl -s -m 10 "${CONFIG_IPV4}") || true
-    [[ ${CONFIG_IPV6} != *:/* ]] && IPV6=${CONFIG_IPV6} || IPV6=$(curl -s -m 10 "${CONFIG_IPV6}") || true
+# Shoutrrr URLs, one per line
+export SHOUTRRR
+SHOUTRRR="$(jq -r '(.notifications // []) | join("\n")' "${OPTIONS}")"
 
-    if [[ "${IPV4}" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] && [ "${IPV4}" != "${LAST_IPV4}" ]
-    then
-        EXIT_CODE=0
-        /usr/bin/ddns-cloudflare-update update "${CLOUDFLARE_HOSTNAME}" A "${IPV4}" || EXIT_CODE=${?}
+if bashio::config.has_value 'healthchecks'; then
+    export HEALTHCHECKS
+    HEALTHCHECKS="$(bashio::config 'healthchecks')"
+fi
 
-        if [ $EXIT_CODE -eq 0 ]
-        then
-            LAST_IPV4="${IPV4}"
-            bashio::log.info "IPv4 record updated to ${IPV4} for domain: ${FQDN}"
-        else
-            bashio::log.warning "IPv4 record registration failed for domain: ${FQDN}"
-        fi
-    fi
+if bashio::config.has_value 'uptimekuma'; then
+    export UPTIMEKUMA
+    UPTIMEKUMA="$(bashio::config 'uptimekuma')"
+fi
 
-    if [[ "${IPV6}" =~ ^([0-9a-fA-F]{0,4}:){1,7}[0-9a-fA-F]{0,4}$ ]] && [ "${IPV6}" != "${LAST_IPV6}" ]
-    then
-        EXIT_CODE=0
-        /usr/bin/ddns-cloudflare-update update "${CLOUDFLARE_HOSTNAME}" AAAA "${IPV6}" || EXIT_CODE=${?}
-
-        if [ $EXIT_CODE -eq 0 ]
-        then
-            LAST_IPV6="${IPV6}"
-            bashio::log.info "IPv6 record updated to ${IPV6} for domain: ${FQDN}"
-        else
-            bashio::log.warning "IPv6 record registration failed for domain: ${FQDN}"
-        fi
-    fi
-
-    if [ "${LE_ACCEPT_TERMS}" = 'true' ]
-    then
-        NOW="$(date +%s)"
-
-        if [ $((NOW - LE_UPDATE)) -ge "${LE_RENEWAL_PERIOD}" ]
-        then
-            le_renew
-        fi
-    fi
-
-    sleep "${WAIT_TIME}"
-done
+# Run cloudflare-ddns, exec so it receives the stop signal from s6 (and can
+# delete the records on stop when delete_on_stop is turned on)
+exec /usr/bin/cloudflare-ddns

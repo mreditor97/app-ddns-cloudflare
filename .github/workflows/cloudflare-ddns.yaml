@@ -1,0 +1,81 @@
+---
+name: Cloudflare DDNS
+
+# yamllint disable-line rule:truthy
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    name: Start with the ${{ matrix.case }} options
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The default options, with the required ones filled in
+          - case: default
+            options: >-
+              .api_token = "ci-not-a-real-token"
+              | .domains = ["home.example.com", "vpn.example.com"]
+            expect: 'IPv4 via cloudflare.trace: home.example.com, vpn.example.com'
+          # Every optional setting
+          - case: full
+            options: >-
+              .api_token = "ci-not-a-real-token"
+              | .domains = ["home.example.com"]
+              | .ipv4_provider = "literal:203.0.113.7"
+              | .ipv6_provider = "ipify"
+              | .proxied = "is(home.example.com)"
+              | .managed_records_comment_regex = "Home Assistant"
+              | .detection_timeout = 3
+              | .update_timeout = 10
+              | .notifications = ["generic+https://hooks.example.com/ddns"]
+              | .healthchecks = "https://hc-ping.example.com/uuid"
+            expect: 'IPv6 via ipify: home.example.com'
+    steps:
+      - name: ⤵️ Check out code from GitHub
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # Nothing is pushed, so the token isn't kept in the checkout
+          persist-credentials: false
+      - name: 🏗 Build the app
+        run: docker build --tag ddns-cloudflare ddns-cloudflare
+      - name: 🚀 Check the options reach cloudflare-ddns
+        # Runs the app's run script with options made from the defaults in
+        # config.yaml, and checks cloudflare-ddns accepts its configuration.
+        # bashio reads the options from the Supervisor API, so a small web
+        # server stands in for it. cloudflare-ddns can't update anything
+        # without a real token, so it is stopped after the configuration
+        # summary
+        env:
+          OPTIONS: ${{ matrix.options }}
+          EXPECT: ${{ matrix.expect }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/data" "${RUNNER_TEMP}/api/addons/self/options"
+          yq --output-format json '.options' ddns-cloudflare/config.yaml \
+            | jq "${OPTIONS}" > "${RUNNER_TEMP}/data/options.json"
+          jq '{result: "ok", data: .}' "${RUNNER_TEMP}/data/options.json" \
+            > "${RUNNER_TEMP}/api/addons/self/options/config"
+          python3 -m http.server --bind 127.0.0.1 \
+            --directory "${RUNNER_TEMP}/api" 8080 &
+          sleep 2
+          timeout 15 docker run --rm \
+            --network host \
+            --env SUPERVISOR_API=http://127.0.0.1:8080 \
+            --volume "${RUNNER_TEMP}/data:/data" \
+            --entrypoint bashio \
+            ddns-cloudflare /etc/s6-overlay/s6-rc.d/ddns-cloudflare/run \
+            > "${RUNNER_TEMP}/log.txt" 2>&1 || true
+          cat "${RUNNER_TEMP}/log.txt"
+          # Only printed once the configuration is loaded and checked
+          grep --fixed-strings 'Started cloudflare-ddns' "${RUNNER_TEMP}/log.txt"
+          grep --fixed-strings "${EXPECT}" "${RUNNER_TEMP}/log.txt"
