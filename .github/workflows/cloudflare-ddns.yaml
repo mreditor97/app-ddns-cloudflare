@@ -52,16 +52,25 @@ jobs:
       - name: 🚀 Check the options reach cloudflare-ddns
         # Runs the app's run script with options made from the defaults in
         # config.yaml, and checks cloudflare-ddns accepts its configuration.
-        # It can't update anything without a real token, so it is stopped
-        # after the configuration summary
+        # bashio reads the options from the Supervisor API, so a small web
+        # server stands in for it. cloudflare-ddns can't update anything
+        # without a real token, so it is stopped after the configuration
+        # summary
         env:
           OPTIONS: ${{ matrix.options }}
           EXPECT: ${{ matrix.expect }}
         run: |
-          mkdir -p "${RUNNER_TEMP}/data"
+          mkdir -p "${RUNNER_TEMP}/data" "${RUNNER_TEMP}/api/addons/self/options"
           yq --output-format json '.options' ddns-cloudflare/config.yaml \
             | jq "${OPTIONS}" > "${RUNNER_TEMP}/data/options.json"
+          jq '{result: "ok", data: .}' "${RUNNER_TEMP}/data/options.json" \
+            > "${RUNNER_TEMP}/api/addons/self/options/config"
+          python3 -m http.server --bind 127.0.0.1 \
+            --directory "${RUNNER_TEMP}/api" 8080 &
+          sleep 2
           timeout 15 docker run --rm \
+            --network host \
+            --env SUPERVISOR_API=http://127.0.0.1:8080 \
             --volume "${RUNNER_TEMP}/data:/data" \
             --entrypoint bashio \
             ddns-cloudflare /etc/s6-overlay/s6-rc.d/ddns-cloudflare/run \
