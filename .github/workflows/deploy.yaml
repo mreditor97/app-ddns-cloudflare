@@ -32,6 +32,9 @@ jobs:
     # hassio-addons/workflows v4.0.0
     uses: hassio-addons/workflows/.github/workflows/app-deploy.yaml@e0c532a7b0fb264b3ff0c718c2c0308a0c8c1390
     with:
+      # The image name, ghcr.io/mreditor97/app-ddns-cloudflare. The repositories below have
+      # the same image in .apps.yml
+      slug: 'app-ddns-cloudflare'
       repository: 'homeassistant-apps'
       repository_beta: 'homeassistant-apps-beta'
       repository_edge: 'homeassistant-apps-edge'
